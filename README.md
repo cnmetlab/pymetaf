@@ -8,8 +8,9 @@ This is a python package to parse raw METAR and TAF report text.
 
 ## Installation
 
-1. Clone this repository and run `$ python setup.py install` in your terminal.
-2. Use Pip `$ pip install pymetaf`
+Install the release with `pip install pymetaf`. The package has no third-party runtime dependencies.
+
+To run the tests from a checkout, use `python -m pip install -r requirements.txt` and `python -m pytest`.
 
 ## Usage
 

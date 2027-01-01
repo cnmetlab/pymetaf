@@ -1,40 +1,65 @@
-# This workflow will install Python dependencies, run tests and lint with a variety of Python versions
-# For more information see: https://help.github.com/actions/language-and-framework-guides/using-python-with-github-actions
-
 name: Python package
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, "maintenance/**" ]
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
   build:
-
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.8", "3.9", "3.10", "3.11", "3.12"]
+        os: [ubuntu-24.04]
+        python-version: ["3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+        include:
+          # Python 3.7 setup-python artifacts are only available for older Ubuntu images.
+          - os: ubuntu-22.04
+            python-version: "3.7"
 
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
     - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v3
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ matrix.python-version }}
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        python -m pip install flake8 pytest
-        if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+        python -m pip install -r requirements.txt
+        python -m pip install .
     - name: Lint with flake8
       run: |
-        # stop the build if there are Python syntax errors or undefined names
         flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
-        # exit-zero treats all errors as warnings. The GitHub editor is 127 chars wide
         flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
     - name: Test with pytest
+      run: python -m pytest
+
+  distribution:
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.14"
+    - name: Build and check wheel and sdist
       run: |
-        pytest
+        python -m pip install build twine
+        python -m build
+        python -m twine check dist/*
+    - name: Install distribution and smoke test without test dependencies
+      run: |
+        python -m venv "$RUNNER_TEMP/pymetaf-smoke"
+        "$RUNNER_TEMP/pymetaf-smoke/bin/python" -m pip install dist/*.whl
+        "$RUNNER_TEMP/pymetaf-smoke/bin/python" -m pip check
+        cd "$RUNNER_TEMP"
+        "$RUNNER_TEMP/pymetaf-smoke/bin/python" -c 'import importlib.util; from pymetaf import parse_text, validate_metar; assert importlib.util.find_spec("pytest") is None; metar = "METAR ZBAA 311400Z 01002MPS CAVOK 14/12 Q1009 NOSIG="; assert validate_metar(metar)[0]; assert parse_text(metar, 2026, 12)["icao"] == "ZBAA"'
